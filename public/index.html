@@ -113,8 +113,9 @@ input,select,textarea{font-size:16px}
     <button class="btn" id="recapBtn">Rekap bulanan</button>
     <button class="btn" id="bk">Cadangan</button>
   </header>
-  <div class="searchwrap"><input class="search" id="q" type="search" placeholder="Cari email, aplikasi, buyer…" aria-label="Cari order"><button type="button" class="qx" id="qx" aria-label="Hapus pencarian" hidden>✕</button></div>
+  <div class="searchwrap"><input class="search" id="q" type="search" placeholder="Cari email, aplikasi, buyer, no. WA…" aria-label="Cari order"><button type="button" class="qx" id="qx" aria-label="Hapus pencarian" hidden>✕</button></div>
   <div class="sync" id="sync" role="status"></div>
+  <div class="sync" id="lastAdded" style="margin-top:-6px"></div>
   <div class="stats" id="stats"></div>
   <div id="list"></div>
 </div>
@@ -136,7 +137,7 @@ input,select,textarea{font-size:16px}
       <h2 id="archTitle">Arsip bulanan</h2>
     </div>
     <p id="archIntro" style="margin:0 0 12px;color:var(--mute);font-size:13px">Order bulan lalu yang tidak mendesak otomatis dipindah ke sini, supaya layar utama tetap fokus ke order bulan berjalan dan yang segera habis.</p>
-    <div class="searchwrap" id="archQWrap" hidden><input id="archQ" class="search" type="search" placeholder="Cari email, aplikasi, buyer…" aria-label="Cari di arsip"></div>
+    <div class="searchwrap" id="archQWrap" hidden><input id="archQ" class="search" type="search" placeholder="Cari email, aplikasi, buyer, no. WA…" aria-label="Cari di arsip"></div>
     <div id="archRecap" style="color:var(--mute);font-size:13px;margin-bottom:10px"></div>
     <div id="archBody"></div>
   </div>
@@ -260,6 +261,8 @@ function monthLabel(k){var y=Math.floor(k/100),m=k%100;return new Date(y,m,1).to
 function isHome(o){return !!o.pin||monthKey(o.start)===monthKey(Date.now())||info(o).k==='warn'||info(o).k==='bad'}
 
 function render(){
+  var la=orders.reduce(function(m,o){var t=o.created||o.start;return(!m||t>m.t)?{t:t,o:o}:m},null);
+  $('#lastAdded').textContent=la?('📝 Terakhir ditambahkan: '+fmt(la.t)+' · '+la.o.buyer+' ('+la.o.app+')'):'';
   var q=$('#q').value.trim().toLowerCase(),active=orders.filter(isHome),c={all:active.length,warn:0,bad:0,gar:0,done:0};
   active.forEach(function(o){var k=info(o).k;if(k==='warn'||k==='bad'||k==='done')c[k]++;if(o.klaim||o.openClaim)c.gar++});
   var defs=[['all','Semua order'],['warn','Segera habis'],['bad','Expired'],['gar','Masuk garansi'],['done','Selesai']];
@@ -267,7 +270,7 @@ function render(){
   var rows=active.filter(function(o){
     if(filter==='gar'){if(!o.klaim&&!o.openClaim)return false}else if(filter!=='all'&&info(o).k!==filter)return false;
     if(filter==='all'&&o.done)return false;
-    return !q||[o.email,o.app,o.buyer,o.plan,o.fh].join(' ').toLowerCase().indexOf(q)>-1
+    return !q||[o.email,o.app,o.buyer,o.plan,o.fh,o.wa].join(' ').toLowerCase().indexOf(q)>-1
   }).sort(function(a,b){var da=a.done?1:0,db=b.done?1:0;return da-db||endOf(a)-endOf(b)});
   $('#list').innerHTML=rows.length?rows.map(card).join(''):'<div class="empty">'+(active.length?'Tidak ada order yang cocok.':'Belum ada order di bulan ini. Order bulan lalu yang tidak mendesak tersimpan di Menu → Arsip bulanan.')+'</div>'
 }
@@ -344,7 +347,7 @@ $('#f').addEventListener('submit',function(){
   var f=$('#f'),v={};['app','plan','email','pw','device','fh','buyer','wa'].forEach(function(k){v[k]=f.elements[k].value.trim()});
   v.days=Math.max(1,parseInt(f.elements.days.value,10)||1);v.start=new Date(f.elements.start.value).getTime()||Date.now();v.beli=Math.max(0,parseFloat(f.elements.beli.value)||0);v.jual=Math.max(0,parseFloat(f.elements.jual.value)||0);
   if(editId){orders=orders.map(function(o){if(o.id!==editId)return o;var x=Object.assign({},o,v);x.sold=(o.ext&&o.ext.length)?(o.sold||o.start):v.start;return x});refreshArch();toast('Order diperbarui')}
-  else{v.id='o'+Date.now().toString(36);v.sold=v.start;orders.push(v);toast('Order ditambahkan')}
+  else{v.id='o'+Date.now().toString(36);v.sold=v.start;v.created=Date.now();orders.push(v);toast('Order ditambahkan')}
   save();render()});
 $('#fe').addEventListener('submit',function(){
   var n=Math.max(1,parseInt($('#extDays').value,10)||1);
@@ -412,7 +415,7 @@ function archShow(k){archMonth=k;$('#archTitle').textContent=monthLabel(k);$('#a
   var done=all.filter(function(o){return o.done}).length,aktif=all.length-done;
   $('#archRecap').innerHTML=all.length?('<b style="color:var(--ink)">'+all.length+' order</b> di bulan ini · '+aktif+' masih aktif · <span class="'+(done?'neg':'')+'">'+done+' tidak diperpanjang</span>'):'';
   var q=$('#archQ').value.trim().toLowerCase();
-  var rows=all.filter(function(o){return !q||[o.email,o.app,o.buyer,o.plan,o.fh].join(' ').toLowerCase().indexOf(q)>-1})
+  var rows=all.filter(function(o){return !q||[o.email,o.app,o.buyer,o.plan,o.fh,o.wa].join(' ').toLowerCase().indexOf(q)>-1})
     .sort(function(a,b){var da=a.done?1:0,db=b.done?1:0;return da-db||endOf(a)-endOf(b)});
   $('#archBody').innerHTML=rows.length?rows.map(function(o){return card(o,true)}).join(''):'<div class="empty">'+(all.length?'Tidak ada order yang cocok.':'Tidak ada order di bulan ini.')+'</div>'}
 $('#archQ').addEventListener('input',function(){archShow(archMonth)});
